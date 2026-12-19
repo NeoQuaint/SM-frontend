@@ -1,4 +1,3 @@
-import {speakerAudio,speakerTranscript} from '../lib/ari-sesame-reference.js';
 import {currentUser,checkRequest,privateHeaders} from './ari-auth.js';
 export const maxDuration=120;
 export function wavBuffer(base64){
@@ -16,17 +15,17 @@ if(!['speak','transcribe'].includes(body?.action))return res.status(400).json({e
 let url,options;
 if(body.action==='transcribe'){
  const audio=wavBuffer(body.audio);if(!audio)return res.status(400).json({error:'Record up to 60 seconds of speech and try again.'});
- if(!process.env.DEEPSEEK_API_KEY)return res.status(503).json({error:'Speech recognition is not connected yet.'});
- const form=new FormData();form.append('file',new Blob([audio],{type:'audio/wav'}),'turn.wav');url='https://api.deepseek.com/v1/tools/asr';options={method:'POST',headers:{Authorization:'Bearer '+process.env.DEEPSEEK_API_KEY},body:form};
+ if(!process.env.OPENAI_API_KEY)return res.status(503).json({error:'Speech recognition is not connected yet.'});
+ const form=new FormData();form.append('file',new Blob([audio],{type:'audio/wav'}),'turn.wav');form.append('model','gpt-4o-mini-transcribe');url='https://api.openai.com/v1/audio/transcriptions';options={method:'POST',headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY},body:form};
 }else{
  if(typeof body.text!=='string'||!body.text.trim()||body.text.length>200)return res.status(400).json({error:'Speech text must be between 1 and 200 characters.'});
- if(!process.env.DEEPINFRA_API_KEY)return res.status(503).json({error:'Ari’s Sesame voice is not connected yet.'});
- url='https://api.deepinfra.com/v1/inference/sesame/csm-1b';options={method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.DEEPINFRA_API_KEY},body:JSON.stringify({text:body.text.trim(),speaker_audio:speakerAudio,speaker_transcript:speakerTranscript,response_format:'wav',max_audio_length_ms:20000})};
+ if(!process.env.OPENAI_API_KEY)return res.status(503).json({error:'Ari’s OpenAI voice is not connected yet.'});
+ url='https://api.openai.com/v1/audio/speech';options={method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OPENAI_API_KEY},body:JSON.stringify({model:'gpt-4o-mini-tts',input:body.text.trim(),voice:process.env.ARI_OPENAI_VOICE||'coral',response_format:'wav'})};
 }
 const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),100000);const close=()=>controller.abort();res.on?.('close',close);
 try{const r=await fetchAPI(url,{...options,signal:controller.signal});if(!r.ok)return res.status(r.status===429?429:502).json({error:r.status===429?'Voice is busy. Try again in a moment.':'Could not process this voice turn. Please try again.'});
  if(body.action==='transcribe'){const result=await r.json();const text=typeof result.text==='string'?result.text.trim().slice(0,16000):'';if(!text)return res.status(422).json({error:'I didn’t catch that. Tap the orb and try again.'});return res.status(200).json({text})}
- const data=await r.json();if(typeof data.audio!=='string'||data.audio.length>11000000)throw Error('audio');const encoded=data.audio.replace(/^data:audio\/[^;]+;base64,/,'');if(!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw Error('audio');const audio=Buffer.from(encoded,'base64');if(audio.length<100||audio.length>8000000||audio.toString('ascii',0,4)!=='RIFF'||audio.toString('ascii',8,12)!=='WAVE')throw Error('audio');res.setHeader('Content-Type','audio/wav');res.setHeader('Content-Length',audio.length);return res.status(200).end(audio);
+ const audio=Buffer.from(await r.arrayBuffer());if(audio.length<100||audio.length>8000000||audio.toString('ascii',0,4)!=='RIFF'||audio.toString('ascii',8,12)!=='WAVE')throw Error('audio');res.setHeader('Content-Type','audio/wav');res.setHeader('Content-Length',audio.length);return res.status(200).end(audio);
 }catch{if(!res.destroyed)return res.status(502).json({error:controller.signal.aborted?'Voice took too long. Please try again.':'Voice connection interrupted. Please try again.'})}finally{clearTimeout(timer);res.off?.('close',close)}
 }}
 export default createHandler();
