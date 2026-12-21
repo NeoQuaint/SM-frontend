@@ -42,5 +42,11 @@ $('choose-image').onclick=()=>{closeMenu();$('image-file').click()};$('create-im
 $('composer').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});$('prompt').addEventListener('focus',dockOrb);$('prompt').oninput=()=>{dockOrb();$('prompt').style.height='auto';$('prompt').style.height=Math.min(110,$('prompt').scrollHeight)+'px'};$('stop').onclick=()=>controller?.abort();$('orb').onclick=()=>{closeMenu();window.AriVoice?.toggle()};$('access-retry').onclick=initialise;$('new-chat').onclick=fresh;$('sidebar-new').onclick=fresh;$('sidebar-toggle').onclick=()=>{if(user)sidebar($('sidebar').hidden)};$('sidebar-close').onclick=()=>sidebar(false);$('sidebar-backdrop').onclick=()=>sidebar(false);
 $('logout').onclick=async()=>{window.AriVoice?.end();try{const a=await fetchAuth();const r=await fetch('/api/ari-auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout',csrf:a.csrf})});if(!r.ok)throw Error();user=null;history=[];threads=[];clearAttachment();render();renderThreads();sidebar(false);await initialise()}catch{status('Could not sign out. Try again.')}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){sidebar(false);closeMenu();window.AriVoice?.end()}});window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install-app').hidden=false});$('install-app').onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;$('install-app').hidden=true}};
-window.AriChat={available:()=>!!user,auth:fetchAuth,currentAuth:()=>auth,state,status,abort:()=>controller?.abort(),ask:(text,onToken)=>send(null,{text,voice:true,onToken})};initialise();
+window.AriChat={
+ voiceContext:()=>contextMessages().slice(-20),
+ voiceMessage:(role,text)=>{
+  if(!user||!['user','assistant'].includes(role)||typeof text!=='string'||!text.trim())return;
+  history.push({role,content:text.slice(0,16000)});render();save();
+ },
+ available:()=>!!user,auth:fetchAuth,currentAuth:()=>auth,state,status,abort:()=>controller?.abort(),ask:(text,onToken)=>send(null,{text,voice:true,onToken})};initialise();
 })();
